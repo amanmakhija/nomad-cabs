@@ -1,0 +1,182 @@
+import { useState, useEffect, useCallback } from "react";
+import { toast } from "react-toastify";
+import { RideStatusHeader } from "./RideStatusHeader";
+import { RideInfoPanel } from "./RideInfoPanel";
+import { RideActionFooter } from "./RideActionFooter";
+import { MapPlaceholder } from "./MapPlaceholder";
+import { Loader } from "lucide-react";
+import {
+  bookingService,
+  driverBookingService,
+} from "../../../services/bookingService";
+import { useAuthStore } from "../../../store/authStore";
+import { RideRating } from "./RideRating";
+import { PaymentScreen } from "./PaymentScreen";
+
+const ActiveRide = ({ onRideEnd }) => {
+  const [booking, setBooking] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  const user = useAuthStore((state) => state.user);
+
+  const fetchActiveRide = useCallback(async () => {
+    if (!user) return;
+
+    try {
+      let response;
+      if (user.role === "RIDER") {
+        response = await bookingService.getActiveRideForRider();
+      } else {
+        response = await driverBookingService.getActiveRideForDriver();
+      }
+
+      setBooking(response);
+    } catch (error) {
+      if (error.response?.status === 404) {
+        toast.info("No active ride found. Redirecting...");
+        onRideEnd();
+      } else {
+        console.error("Error fetching active ride:", error);
+        toast.error(error.message || "Failed to fetch ride data");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    fetchActiveRide();
+  }, [fetchActiveRide]);
+
+  useEffect(() => {
+    if (loading || !booking) return;
+
+    const interval = setInterval(() => {
+      console.log("Polling for ride updates...");
+      fetchActiveRide();
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [booking, loading, fetchActiveRide]);
+
+  const handleAction = async (
+    actionFn,
+    successMsg,
+    redirectOnSuccess = false
+  ) => {
+    setIsUpdating(true);
+    try {
+      const response = await actionFn();
+      setBooking(response);
+      toast.success(successMsg);
+      if (redirectOnSuccess) {
+        onRideEnd();
+      }
+    } catch (error) {
+      toast.error(error.message || "Action failed");
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const onStartRide = () =>
+    handleAction(
+      () => driverBookingService.startRide(booking.id),
+      "Ride Started!"
+    );
+
+  const onCancelRide = () =>
+    handleAction(
+      () => {
+        bookingService.cancelRide(booking.id, "Cancelled by user");
+        onRideEnd();
+      },
+      "Ride Cancelled!",
+      true
+    );
+
+  const onCompleteRide = () =>
+    handleAction(
+      () => driverBookingService.completeRide(booking.id),
+      user.role === "RIDER"
+        ? "Please complete the payment"
+        : "Waiting for payment!",
+      false
+    );
+
+  const handlePay = () =>
+    handleAction(
+      () => bookingService.confirmPayment(booking.id),
+      "Payment completed successfully!",
+      false
+    );
+
+  const handleConfirm = () =>
+    handleAction(
+      () => {
+        driverBookingService.confirmCashPayment(booking.id);
+        onRideEnd();
+      },
+      "Ride completed!",
+      true
+    );
+
+  if (loading) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-[#151212]">
+        <Loader className="h-12 w-12 animate-spin text-white" />
+      </div>
+    );
+  }
+
+  if (!booking) {
+    return <div className="p-6 text-white/60">No active ride found...</div>;
+  }
+
+  if (booking.status === "AWAITING_PAYMENT") {
+    return (
+      <PaymentScreen
+        userRole={user.role}
+        booking={booking}
+        onPayWithWallet={handlePay}
+        onConfirmCash={handleConfirm}
+        isUpdating={isUpdating}
+      />
+    );
+  }
+
+  if (booking.status === "PAID") {
+    return <RideRating booking={booking} onRideEnd={onRideEnd} />;
+  }
+
+  return (
+    <div className="flex flex-col h-screen bg-[#0a0a0a] text-white">
+      <RideStatusHeader
+        isRider={user.role === "RIDER"}
+        status={booking.status}
+      />
+      <MapPlaceholder />
+      <RideInfoPanel
+        role={user.role}
+        driverName={booking.driverName}
+        riderName={booking.riderName}
+        driverPhone={booking.driverPhoneNumber}
+        riderPhone={booking.riderPhoneNumber}
+        driverRating={booking.driverRating}
+        driverTotalRatings={booking.totalTrips}
+        driverMemberSince={booking.driverCreatedAt}
+      />
+      <RideActionFooter
+        role={user.role}
+        status={booking.status}
+        isUpdating={isUpdating}
+        onStartRide={onStartRide}
+        onCompleteRide={onCompleteRide}
+        onCancelRide={onCancelRide}
+      />
+    </div>
+  );
+};
+
+export default ActiveRide;

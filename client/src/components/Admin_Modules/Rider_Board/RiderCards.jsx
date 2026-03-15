@@ -1,0 +1,349 @@
+import { useState } from "react";
+import { formatDateSafe } from "../../../utils/DateUtil";
+import { toast, Bounce } from "react-toastify";
+import { riderService, userService } from "../../../services/adminService";
+import {
+  X,
+  Mail,
+  Phone,
+  MapPin,
+  Shield,
+  Pencil,
+  Save,
+  Trash2,
+  CalendarClock,
+  UserCheck,
+} from "lucide-react";
+
+const RiderCards = ({ rider, onClose, onRefresh }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [formData, setFormData] = useState({
+    status: rider?.status.toLowerCase() || "active",
+  });
+
+  if (!rider) return null;
+
+  const stop = (e) => e.stopPropagation();
+
+  const handleUpdate = async () => {
+    try {
+      if (formData.status) {
+        await userService.updateUserStatus(
+          rider.id,
+          formData.status.toUpperCase()
+        );
+      }
+
+      toast.success("Rider updated successfully", {
+        transition: Bounce,
+        theme: "dark",
+      });
+      setIsEditing(false);
+      onRefresh && onRefresh();
+    } catch (e) {
+      console.error(e);
+      toast.error("Error updating rider", {
+        transition: Bounce,
+        theme: "dark",
+      });
+    }
+  };
+
+  const confirmDelete = () =>
+    new Promise((resolve) => {
+      toast.warn(
+        ({ closeToast }) => (
+          <div className="text-white text-sm space-y-5 text-center">
+            <p className="font-medium text-white/80 text-center">
+              Delete this rider permanently?
+            </p>
+            <div className="flex justify-center gap-3">
+              <button
+                onClick={() => {
+                  closeToast();
+                  resolve(true);
+                }}
+                className="h-9 px-5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold tracking-wide"
+              >
+                Delete
+              </button>
+              <button
+                onClick={() => {
+                  closeToast();
+                  resolve(false);
+                }}
+                className="h-9 px-5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-semibold tracking-wide border border-white/15"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        ),
+        {
+          position: "top-center",
+          autoClose: false,
+          theme: "dark",
+          closeOnClick: false,
+          draggable: false,
+          hideProgressBar: true,
+          closeButton: false,
+          transition: Bounce,
+        }
+      );
+    });
+
+  const handleDelete = async () => {
+    if (isDeleting) return;
+    setIsDeleting(true);
+    const ok = await confirmDelete();
+    if (!ok) {
+      setIsDeleting(false);
+      return;
+    }
+    try {
+      await riderService.deleteRider(rider.id);
+      toast.success("Rider deleted successfully", {
+        transition: Bounce,
+        theme: "dark",
+      });
+      onRefresh && onRefresh();
+      onClose();
+    } catch (e) {
+      console.error(e);
+      toast.error("Error deleting rider", {
+        transition: Bounce,
+        theme: "dark",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const badgeClass = (ok) =>
+    `inline-flex items-center px-3 py-1.5 rounded-full text-[11px] font-semibold border ${
+      ok
+        ? "bg-emerald-900/40 text-emerald-300 border-emerald-700"
+        : "bg-red-900/40 text-red-300 border-red-700"
+    }`;
+
+  const statusTheme =
+    formData.status === "active"
+      ? "bg-emerald-900/40 text-emerald-300 border-emerald-700"
+      : formData.status === "suspended"
+      ? "bg-amber-900/40 text-amber-300 border-amber-700"
+      : "bg-red-900/40 text-red-300 border-red-700";
+
+  const staticFieldsLeft = [
+    {
+      label: "Phone Number",
+      name: "phoneNumber",
+      icon: <Phone className="w-4 h-4 text-white/40" />,
+    },
+    {
+      label: "City",
+      name: "city",
+      icon: <MapPin className="w-4 h-4 text-white/40" />,
+    },
+    {
+      label: "State",
+      name: "state",
+      icon: <MapPin className="w-4 h-4 text-white/40" />,
+    },
+  ];
+
+  const staticFieldsRight = [
+    {
+      label: "Email",
+      value: rider.email,
+      icon: <Mail className="w-4 h-4 text-white/40" />,
+    },
+    {
+      label: "Role",
+      value: rider.role,
+      icon: <Shield className="w-4 h-4 text-white/40" />,
+      isBadge: true,
+    },
+    {
+      label: "Created At",
+      value: formatDateSafe(rider.createdAt, {
+        locale: "en-IN",
+        timeZone: "Asia/Kolkata",
+        variant: "datetime",
+        fallback: "—",
+      }),
+      icon: <CalendarClock className="w-4 h-4 text-white/40" />,
+    },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={isDeleting ? undefined : onClose}
+    >
+      <div
+        className="bg-[#141414] rounded-2xl shadow-2xl border border-white/10 w-full max-w-4xl max-h-[90vh] overflow-y-auto no-scrollbar relative"
+        onClick={stop}
+      >
+        {}
+        <div className="relative bg-gradient-to-r from-[#181818] via-[#151515] to-[#121212] p-8 rounded-t-2xl border-b border-white/10">
+          <button
+            aria-label="Close"
+            disabled={isDeleting}
+            onClick={onClose}
+            className="absolute top-5 right-5 h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center border border-white/15 transition disabled:opacity-40"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 pr-14">
+            <div className="flex items-center gap-5">
+              <div className="w-20 h-20 rounded-2xl bg-gradient-to-b from-white to-white/80 text-black flex items-center justify-center text-4xl font-bold shadow-lg">
+                {(rider.firstName?.[0] || "").toUpperCase()}
+                {(rider.lastName?.[0] || "").toUpperCase()}
+              </div>
+              <div>
+                <h2 className="text-2xl font-semibold tracking-tight text-white">
+                  {rider.firstName} {rider.lastName}
+                </h2>
+                <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
+                  <span className={badgeClass(rider.is_email_verified)}>
+                    Email {rider.is_email_verified ? "Verified" : "Unverified"}
+                  </span>
+                  <span className="inline-flex items-center px-3 py-1.5 rounded-full text-[11px] font-semibold bg-white text-black border border-white">
+                    {rider.role}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              {!isEditing && (
+                <button
+                  onClick={() => setIsEditing(true)}
+                  disabled={isDeleting}
+                  className="h-11 px-6 rounded-xl bg-white text-black text-sm font-medium flex items-center gap-2 shadow hover:shadow-lg transition disabled:opacity-40"
+                >
+                  <Pencil className="w-4 h-4" /> Edit
+                </button>
+              )}
+              {isEditing && (
+                <button
+                  onClick={handleUpdate}
+                  disabled={isDeleting}
+                  className="h-11 px-6 rounded-xl bg-white text-black text-sm font-medium flex items-center gap-2 shadow hover:shadow-lg transition disabled:opacity-40"
+                >
+                  <Save className="w-4 h-4" /> Save
+                </button>
+              )}
+              {isEditing && (
+                <button
+                  onClick={() => setIsEditing(false)}
+                  disabled={isDeleting}
+                  className="h-11 px-6 rounded-xl bg-white/10 text-white text-sm font-medium flex items-center gap-2 border border-white/15 hover:bg-white/15 transition disabled:opacity-40"
+                >
+                  <X className="w-4 h-4" /> Cancel
+                </button>
+              )}
+              {!isEditing && (
+                <button
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                  className="h-11 px-6 rounded-xl bg-red-600 text-white text-sm font-medium flex items-center gap-2 shadow hover:bg-red-700 transition disabled:opacity-40"
+                >
+                  <Trash2 className="w-4 h-4" />{" "}
+                  {isDeleting ? "Deleting…" : "Delete"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {}
+        <div className="p-8 space-y-10">
+          {}
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="bg-[#1b1b1b] border border-white/10 rounded-xl p-5 flex flex-col gap-2">
+              <p className="text-[11px] uppercase tracking-wider text-white/40 flex items-center gap-2">
+                <Shield className="w-3.5 h-3.5" /> Status
+              </p>
+              {isEditing ? (
+                <select
+                  value={formData.status}
+                  onChange={(e) =>
+                    setFormData((p) => ({ ...p, status: e.target.value }))
+                  }
+                  className="h-11 w-full rounded-lg bg-[#242424] text-white text-sm px-3 border border-white/10 focus:outline-none focus:ring-2 focus:ring-white/15"
+                >
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="deleted">Deleted</option>
+                </select>
+              ) : (
+                <span
+                  className={`inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold border ${statusTheme}`}
+                >
+                  {formData.status.toUpperCase()}
+                </span>
+              )}
+            </div>
+
+            <div className="bg-[#1b1b1b] border border-white/10 rounded-xl p-5 flex flex-col gap-2">
+              <p className="text-[11px] uppercase tracking-wider text-white/40 flex items-center gap-2">
+                <UserCheck className="w-3.5 h-3.5" /> Email Verified
+              </p>
+              <span className={badgeClass(rider.is_email_verified)}>
+                {rider.is_email_verified ? "VERIFIED" : "NOT VERIFIED"}
+              </span>
+            </div>
+          </div>
+
+          {}
+          <div className="grid md:grid-cols-2 gap-8">
+            <div className="space-y-6">
+              {staticFieldsLeft.map((f) => (
+                <div
+                  key={f.name}
+                  className="bg-[#1b1b1b] border border-white/10 rounded-xl p-5"
+                >
+                  <p className="text-[11px] uppercase tracking-wider text-white/40 mb-2 flex items-center gap-2">
+                    {f.icon}
+                    {f.label}
+                  </p>
+                  <div className="text-white/90 text-sm font-medium break-words">
+                    {rider[f.name] || "—"}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-6">
+              {staticFieldsRight.map((f, idx) => (
+                <div
+                  key={idx}
+                  className="bg-[#1b1b1b] border border-white/10 rounded-xl p-5"
+                >
+                  <p className="text-[11px] uppercase tracking-wider text-white/40 mb-2 flex items-center gap-2">
+                    {f.icon}
+                    {f.label}
+                  </p>
+                  {f.isBadge ? (
+                    <span className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-white text-black border border-white">
+                      {f.value}
+                    </span>
+                  ) : (
+                    <div className="text-white/90 text-sm font-medium break-words">
+                      {f.value || "—"}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default RiderCards;
